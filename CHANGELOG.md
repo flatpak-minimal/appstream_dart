@@ -1,3 +1,17 @@
+## Unreleased
+
+- **Breaking:** escape `&`, `<`, `>` and `"` in the text of descriptions, which
+  are HTML. Text such as `<map>` was taken for a tag. Apps that show a
+  description as plain text have to decode these after removing the tags.
+- **Breaking:** with several languages or `'*'`, the name, summary and developer
+  of a component are in the default language, as documented. They were in
+  whichever stored language came last in the catalog.
+- Keep the spaces around `<em>`, `<code>` and `<a>` in descriptions. Words next
+  to them ran together. Other whitespace is collapsed as in HTML.
+- With exactly one language, descriptions, release notes and captions are in
+  that language too, as names and summaries already were.
+- Leave out single elements of a description that are in another language.
+
 ## 0.4.5
 
 - Fix upgrades building the previous version's native code. The build hook

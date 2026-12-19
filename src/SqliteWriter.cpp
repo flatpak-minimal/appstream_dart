@@ -492,7 +492,10 @@ bool SqliteWriter::buildFts() {
         CREATE VIRTUAL TABLE IF NOT EXISTS components_fts USING fts5(
             name, summary, description, content='components', content_rowid='rowid');
         INSERT INTO components_fts(rowid, name, summary, description)
-            SELECT rowid, name, COALESCE(summary,''), COALESCE(description,'') FROM components;
+            SELECT rowid, name, COALESCE(summary,''),
+                replace(replace(replace(replace(COALESCE(description,''),
+                    '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&amp;', '&')
+            FROM components;
     )SQL");
 }
 
