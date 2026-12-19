@@ -1,3 +1,11 @@
+## 0.4.3
+
+- Fix the native build with libc++ 23, which stopped providing several C
+  library headers transitively. `AppStreamParser.cpp` used `std::time_t` and
+  `std::tm` without including `<ctime>` and no longer compiled. Four other
+  files used fixed-width integer types without including `<cstdint>`; they
+  still compiled, and now include it too. There is no change in behavior.
+
 ## 0.4.2
 
 - Fix undefined behavior parsing untrusted catalog data. The digit
