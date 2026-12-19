@@ -1,3 +1,8 @@
+## Unreleased
+
+- `ComponentDetail.contentRatingAttrs` has the content rating attributes of a
+  component, such as `violence-cartoon` and its level.
+
 ## 0.4.3
 
 - Fix the native build with libc++ 23, which stopped providing several C

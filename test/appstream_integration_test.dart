@@ -170,6 +170,50 @@ void main() {
 
   // ---- multiple components ------------------------------------------------
 
+  group('content rating', () {
+    late Directory tmp;
+
+    setUp(() => tmp = Directory.systemTemp.createTempSync('appstream_rating_'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    test('getComponentDetail returns the attributes', () async {
+      final xml = File('${tmp.path}/in.xml')
+        ..writeAsStringSync('''
+<?xml version="1.0" encoding="UTF-8"?>
+<components>
+  <component type="desktop-application">
+    <id>org.example.Rated</id>
+    <name>Rated</name>
+    <summary>s</summary>
+    <content_rating type="oars-1.1">
+      <content_attribute id="violence-cartoon">mild</content_attribute>
+      <content_attribute id="social-chat">intense</content_attribute>
+    </content_rating>
+  </component>
+  <component type="desktop-application">
+    <id>org.example.Unrated</id>
+    <name>Unrated</name>
+    <summary>s</summary>
+  </component>
+</components>
+''');
+      final dbPath = '${tmp.path}/out.sqlite';
+      await _parse(xml.path, dbPath);
+      final db = CatalogDatabase.open(dbPath);
+      addTearDown(db.close);
+
+      final rated = (await db.getComponentDetail('org.example.Rated'))!;
+      expect(rated.component.contentRatingType, 'oars-1.1');
+      expect(
+        {for (final a in rated.contentRatingAttrs) a.attrId: a.value},
+        {'social-chat': 'intense', 'violence-cartoon': 'mild'},
+      );
+
+      final unrated = (await db.getComponentDetail('org.example.Unrated'))!;
+      expect(unrated.contentRatingAttrs, isEmpty);
+    }, skip: _skip);
+  });
+
   group('multiple components', () {
     late Directory tempDir;
 

@@ -36,6 +36,10 @@ class ComponentDetail {
   /// Screenshot images for this component.
   final List<ScreenshotImageRow> screenshotImages;
 
+  /// Content rating attributes (OARS). The rating system they belong to is
+  /// [ComponentRow.contentRatingType].
+  final List<ContentRatingAttrRow> contentRatingAttrs;
+
   /// Creates a [ComponentDetail] with all related data.
   ComponentDetail({
     required this.component,
@@ -46,6 +50,7 @@ class ComponentDetail {
     required this.icons,
     required this.releases,
     required this.screenshotImages,
+    this.contentRatingAttrs = const [],
   });
 }
 
@@ -308,6 +313,11 @@ class CatalogDatabase extends _$CatalogDatabase {
               ..orderBy([(r) => OrderingTerm.desc(r.timestamp)]))
             .get();
     final ssImages = await _screenshotImagesForComponent(componentId);
+    final ratingAttrs =
+        await (select(contentRatingAttrs)
+              ..where((a) => a.componentId.equals(componentId))
+              ..orderBy([(a) => OrderingTerm.asc(a.attrId)]))
+            .get();
 
     return ComponentDetail(
       component: comp,
@@ -318,6 +328,7 @@ class CatalogDatabase extends _$CatalogDatabase {
       icons: icons,
       releases: rels,
       screenshotImages: ssImages,
+      contentRatingAttrs: ratingAttrs,
     );
   }
 
