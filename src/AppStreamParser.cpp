@@ -328,6 +328,13 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       if (!insideComponent)
         break;
 
+      // ---- <agreement_section> ----
+      // Its <name> and <description> are not those of the component.
+      if (evt.name == "agreement_section"sv) {
+        skipDepth = 1;
+        break;
+      }
+
       // ---- <description> — enter passthrough mode ----
       if (evt.name == "description"sv) {
         auto lang = findAttr(evt.attributes, "xml:lang"sv);
@@ -417,6 +424,14 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
           break;
         }
         if (insideScreenshot) {
+          if (evt.name == "image"sv || evt.name == "video"sv) {
+            auto lang = findAttr(evt.attributes, "xml:lang"sv);
+            if (!lang.empty() &&
+                (!storeLangs || (!keepAllLangs && !langSet.contains(std::string(lang))))) {
+              skipDepth = 1;
+              break;
+            }
+          }
           if (evt.name == "image"sv) {
             currentImage = Component::Image{};
             currentImage.type = std::string(findAttr(evt.attributes, "type"sv));
@@ -877,6 +892,12 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
           currentComponent.developer.name = std::move(textAccum);
         else
           currentComponent.name = std::move(textAccum);
+      } else if (tag == "developer_name"sv) {
+        // The older form of <developer><name>, which wins if both are present.
+        if (!currentLang.empty())
+          currentComponent.field_translations.push_back({"developer_name", currentLang, textAccum});
+        if (!currentLang.empty() || currentComponent.developer.name.empty())
+          currentComponent.developer.name = std::move(textAccum);
       } else if (tag == "name_variant_suffix"sv) {
         currentComponent.name_variant_suffix = std::move(textAccum);
       } else if (tag == "project_license"sv) {
