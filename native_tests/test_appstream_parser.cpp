@@ -175,6 +175,34 @@ TEST(AppStreamParserSink, ReleaseParsed) {
     EXPECT_EQ(rel.urgency, Component::ReleaseUrgency::HIGH);
 }
 
+TEST(AppStreamParserSink, ReplacedIdsDoNotOverwriteId) {
+    const TempFile f(R"xml(<?xml version="1.0"?>
+<components>
+  <component type="desktop-application">
+    <id>com.example.New</id>
+    <name>Renamed</name>
+    <replaces>
+      <id>com.example.Old</id>
+      <id>com.example.Older</id>
+    </replaces>
+    <summary>After replaces</summary>
+    <provides><id>com.example.Old</id></provides>
+  </component>
+  <component type="desktop-application">
+    <id>com.example.Next</id><name>Next</name>
+  </component>
+</components>)xml");
+    VectorSink sink;
+    ASSERT_TRUE(AppStreamParser::parseToSink(f.str(), "", sink).has_value());
+    ASSERT_EQ(sink.components.size(), 2u);
+    const auto& c = sink.components[0];
+    EXPECT_EQ(c.id, "com.example.New");
+    EXPECT_EQ(c.replaces, (std::vector<std::string>{"com.example.Old", "com.example.Older"}));
+    EXPECT_EQ(c.summary, "After replaces");
+    EXPECT_EQ(c.provides.ids, std::vector<std::string>{"com.example.Old"});
+    EXPECT_EQ(sink.components[1].id, "com.example.Next");
+}
+
 TEST(AppStreamParserSink, DescriptionHtmlAccumulated) {
     TempFile f(R"xml(<?xml version="1.0" encoding="UTF-8"?>
 <components>
