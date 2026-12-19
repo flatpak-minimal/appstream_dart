@@ -2,7 +2,7 @@ name: appstream_dart
 description: >-
   High-performance AppStream XML parser with C++23 FFI bridge.
   Streams catalog metadata into SQLite with Drift ORM and FTS5 search.
-version: 0.4.3
+version: 0.4.4
 repository: https://github.com/flatpak-minimal/appstream_dart
 issue_tracker: https://github.com/flatpak-minimal/appstream_dart/issues
 topics:
