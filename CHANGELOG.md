@@ -3,6 +3,12 @@
 - Fix the ID of components that replace another one. The ID inside
   `<replaces>` overwrote the component's own, so a renamed app was stored
   under its former ID and could not be found by its current one.
+- Fix the name and description of components with a license agreement. Those
+  of the agreement's sections overwrote them.
+- Read the developer from `<developer_name>`, the older form of
+  `<developer><name>`.
+- Leave out screenshots and videos in languages that were not asked for, as is
+  done for all other translated elements.
 - `ComponentDetail.contentRatingAttrs` has the content rating attributes of a
   component, such as `violence-cartoon` and its level.
 

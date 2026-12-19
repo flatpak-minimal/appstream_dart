@@ -203,6 +203,83 @@ TEST(AppStreamParserSink, ReplacedIdsDoNotOverwriteId) {
     EXPECT_EQ(sink.components[1].id, "com.example.Next");
 }
 
+TEST(AppStreamParserSink, AgreementSectionDoesNotOverwriteComponent) {
+    const TempFile f(R"xml(<?xml version="1.0"?>
+<components>
+  <component type="desktop-application">
+    <id>com.example.App</id>
+    <name>App</name>
+    <description><p>About the app</p></description>
+    <agreement type="eula">
+      <agreement_section type="intro">
+        <name>Contact</name>
+        <description><p>Legal text</p></description>
+      </agreement_section>
+    </agreement>
+    <summary>After agreement</summary>
+  </component>
+</components>)xml");
+    VectorSink sink;
+    ASSERT_TRUE(AppStreamParser::parseToSink(f.str(), "", sink).has_value());
+    ASSERT_EQ(sink.components.size(), 1u);
+    EXPECT_EQ(sink.components[0].name, "App");
+    EXPECT_EQ(sink.components[0].description, "<p>About the app</p>");
+    EXPECT_EQ(sink.components[0].summary, "After agreement");
+}
+
+TEST(AppStreamParserSink, OlderDeveloperNameElement) {
+    const TempFile f(R"xml(<?xml version="1.0"?>
+<components>
+  <component type="desktop-application">
+    <id>com.example.Old</id>
+    <developer_name>Old Form</developer_name>
+    <developer_name xml:lang="de">Alte Form</developer_name>
+  </component>
+  <component type="desktop-application">
+    <id>com.example.Both</id>
+    <developer id="com.example"><name>New Form</name></developer>
+    <developer_name>Old Form</developer_name>
+  </component>
+</components>)xml");
+    VectorSink sink;
+    ASSERT_TRUE(AppStreamParser::parseToSink(f.str(), "", sink).has_value());
+    ASSERT_EQ(sink.components.size(), 2u);
+    EXPECT_EQ(sink.components[0].developer.name, "Old Form");
+    EXPECT_EQ(sink.components[1].developer.name, "New Form");
+}
+
+TEST(AppStreamParserSink, ScreenshotMediaFilteredByLanguage) {
+    const TempFile f(R"xml(<?xml version="1.0"?>
+<components>
+  <component type="desktop-application">
+    <id>com.example.App</id>
+    <screenshots>
+      <screenshot type="default">
+        <image type="source">default.png</image>
+        <image type="source" xml:lang="de">de.png</image>
+        <image type="source" xml:lang="fr">fr.png</image>
+        <video>default.webm</video>
+        <video xml:lang="de">de.webm</video>
+      </screenshot>
+    </screenshots>
+  </component>
+</components>)xml");
+    const auto parse = [&f](const std::string& language) {
+        VectorSink sink;
+        EXPECT_TRUE(AppStreamParser::parseToSink(f.str(), language, sink).has_value());
+        std::vector<std::string> urls;
+        for (const auto& c : sink.components)
+            for (const auto& s : c.screenshots) {
+                for (const auto& i : s.images) urls.push_back(i.url);
+                for (const auto& v : s.videos) urls.push_back(v.url);
+            }
+        return urls;
+    };
+    EXPECT_EQ(parse(""), (std::vector<std::string>{"default.png", "default.webm"}));
+    EXPECT_EQ(parse("de"),
+              (std::vector<std::string>{"default.png", "de.png", "default.webm", "de.webm"}));
+}
+
 TEST(AppStreamParserSink, DescriptionHtmlAccumulated) {
     TempFile f(R"xml(<?xml version="1.0" encoding="UTF-8"?>
 <components>
