@@ -29,7 +29,8 @@ class Components extends Table {
   /// One-line summary of the component.
   TextColumn get summary => text().nullable()();
 
-  /// Long description in AppStream markup (HTML subset).
+  /// Long description in AppStream markup, a subset of HTML. `&`, `<`, `>` and
+  /// `"` in its text are escaped, so decode them when showing it as plain text.
   TextColumn get description => text().nullable()();
 
   /// Primary distribution package name.
@@ -197,7 +198,7 @@ class Releases extends Table {
   /// Release urgency as an integer (low, medium, high, critical).
   IntColumn get urgency => integer().nullable()();
 
-  /// Release notes in AppStream markup.
+  /// Release notes in AppStream markup, escaped like a component description.
   TextColumn get description => text().nullable()();
 
   /// URL to release announcement or changelog.

@@ -194,7 +194,10 @@ abstract final class Appstream {
   /// Parameters:
   /// - [xmlPath]: Path to the appstream.xml file.
   /// - [dbPath]: Path for the output SQLite database.
-  /// - [language]: Language filter (e.g. 'en'), or empty for all.
+  /// - [language]: Translations to store: empty for none, a comma-separated
+  ///   list such as `'de,fr'`, or `'*'` for all. With exactly one language, the
+  ///   name, summary, description, developer and captions are in that language
+  ///   where a translation exists. Otherwise they are in the default language.
   /// - [batchSize]: Components per SQLite transaction batch.
   /// - [workerSpawner]: Optional isolate spawner override (useful for tests).
   static Stream<ParseEvent> parseToSqlite({

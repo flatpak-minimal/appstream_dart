@@ -346,6 +346,113 @@ TEST(AppStreamParserSink, LangFilter_DeMatchesDeTag) {
     EXPECT_EQ(sink.components[0].name, "German Name");
 }
 
+static const std::string kTranslated = R"xml(<?xml version="1.0"?>
+<components>
+  <component type="desktop-application">
+    <id>com.example.App</id>
+    <name xml:lang="de">Rechner</name>
+    <name>Calculator</name>
+    <name xml:lang="fr">Calculatrice</name>
+    <summary>Calculate</summary>
+    <summary xml:lang="de">Rechnen</summary>
+    <developer id="x"><name>Team</name><name xml:lang="de">Gruppe</name></developer>
+    <description><p>Text <em xml:lang="es">Texto</em></p></description>
+    <description xml:lang="de"><p>Inhalt</p></description>
+    <screenshots><screenshot>
+      <caption>Window</caption><caption xml:lang="de">Fenster</caption>
+      <image>a.png</image>
+    </screenshot></screenshots>
+    <releases>
+      <release version="2"><description><p>New</p></description>
+        <description xml:lang="de"><p>Neu</p></description></release>
+      <release version="1"><description><p>First</p></description></release>
+    </releases>
+  </component>
+  <component type="desktop-application">
+    <id>com.example.Untranslated</id>
+    <name>Plain</name><description><p>Plain text</p></description>
+  </component>
+</components>)xml";
+
+static std::vector<std::string> mainFields(const std::string& language) {
+    const TempFile f(kTranslated);
+    VectorSink sink;
+    EXPECT_TRUE(AppStreamParser::parseToSink(f.str(), language, sink).has_value());
+    if (sink.components.size() != 2) return {};
+    const auto& c = sink.components[0];
+    if (c.screenshots.size() != 1 || c.releases.size() != 2) return {};
+    return {c.name, c.summary, c.developer.name, c.description, c.screenshots[0].caption,
+            c.releases[0].description, c.releases[1].description,
+            sink.components[1].name, sink.components[1].description};
+}
+
+TEST(AppStreamParserSink, OneLanguageTranslatesAllFields) {
+    EXPECT_EQ(mainFields("de"),
+              (std::vector<std::string>{"Rechner", "Rechnen", "Gruppe", "<p>Inhalt</p>", "Fenster",
+                                        "<p>Neu</p>", "<p>First</p>", "Plain",
+                                        "<p>Plain text</p>"}));
+}
+
+TEST(AppStreamParserSink, OtherLanguageSettingsKeepDefaultFields) {
+    const std::vector<std::string> expected{
+        "Calculator", "Calculate", "Team", "<p>Text</p>", "Window", "<p>New</p>", "<p>First</p>",
+        "Plain", "<p>Plain text</p>"};
+    EXPECT_EQ(mainFields(""), expected);
+    EXPECT_EQ(mainFields("*"), expected);
+    EXPECT_EQ(mainFields("de,fr"), expected);
+}
+
+TEST(AppStreamParserSink, TranslationsAreStoredInEveryCase) {
+    const TempFile f(kTranslated);
+    for (const std::string language : {"de", "*"}) {
+        VectorSink sink;
+        ASSERT_TRUE(AppStreamParser::parseToSink(f.str(), language, sink).has_value());
+        std::set<std::string> german;
+        for (const auto& t : sink.components[0].field_translations)
+            if (t.language == "de") german.insert(t.field + "=" + t.value);
+        EXPECT_EQ(german, (std::set<std::string>{
+                              "name=Rechner", "summary=Rechnen", "developer_name=Gruppe",
+                              "description=<p>Inhalt</p>", "caption:0=Fenster",
+                              "release_description=<p>Neu</p>"}));
+    }
+}
+
+TEST(AppStreamParserSink, DescriptionKeepsSpacesAroundInlineTags) {
+    const TempFile f(R"xml(<?xml version="1.0"?>
+<components><component type="desktop-application"><id>com.example.App</id>
+<description>
+  <p>
+    Includes <code>a</code> <em>and</em> <code>b</code>, not
+    c<em>d</em>.
+  </p>
+  <ul>
+    <li>One <em>two</em> </li>
+  </ul>
+</description>
+<name> Trimmed </name>
+</component></components>)xml");
+    VectorSink sink;
+    ASSERT_TRUE(AppStreamParser::parseToSink(f.str(), "", sink).has_value());
+    ASSERT_EQ(sink.components.size(), 1u);
+    EXPECT_EQ(sink.components[0].description,
+              "<p>Includes <code>a</code> <em>and</em> <code>b</code>, not c<em>d</em>.</p>"
+              "<ul><li>One <em>two</em></li></ul>");
+    EXPECT_EQ(sink.components[0].name, "Trimmed");
+}
+
+TEST(AppStreamParserSink, DescriptionTextIsEscaped) {
+    const TempFile f(R"xml(<?xml version="1.0"?>
+<components><component type="desktop-application"><id>com.example.App</id>
+<description><p>The &lt;map&gt; tag &amp; <a href="https://x.org/?a=1&amp;b=2">more</a></p></description>
+</component></components>)xml");
+    VectorSink sink;
+    ASSERT_TRUE(AppStreamParser::parseToSink(f.str(), "", sink).has_value());
+    ASSERT_EQ(sink.components.size(), 1u);
+    EXPECT_EQ(sink.components[0].description,
+              "<p>The &lt;map&gt; tag &amp; "
+              "<a href=\"https://x.org/?a=1&amp;b=2\">more</a></p>");
+}
+
 // ── create() ─────────────────────────────────────────────────────────────
 
 TEST(AppStreamParserCreate, MissingFileReturnsError) {

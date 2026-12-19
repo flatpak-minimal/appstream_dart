@@ -276,6 +276,10 @@ component_field_translations (component_id, field, language, value)
 | `"en,de,fr"`          | Default + specific languages         | ~30-35 MB |
 | `"*"`                 | All 327+ languages                   | ~50 MB    |
 
+With exactly one language, the fields of a component itself are in that language where a translation exists. Otherwise they are in the default language, and the translations are only in `component_field_translations`.
+
+Descriptions are HTML. `&`, `<`, `>` and `"` in their text are escaped, so decode them when showing a description as plain text.
+
 ### Runtime locale selection
 
 ```dart

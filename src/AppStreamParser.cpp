@@ -111,6 +111,57 @@ void AppStreamParser::munmapFile(void *&data, size_t &size) {
 // Attribute lookup
 // ============================================================
 
+namespace {
+
+// Description tags that are part of the surrounding text.
+bool isInlineTag(std::string_view tag) {
+  return tag == "em"sv || tag == "code"sv || tag == "a"sv;
+}
+
+// Appends [text] to description markup, escaped, because the scanner has
+// already decoded it. Whitespace collapses to one space as in HTML, and is
+// dropped at the start of a block such as <p>.
+void appendDescriptionText(std::string &html, std::string_view text, bool &atBlockStart) {
+  for (const char c : text) {
+    switch (c) {
+    case ' ':
+    case '\t':
+    case '\n':
+    case '\r':
+      if (!atBlockStart && html.back() != ' ')
+        html += ' ';
+      continue;
+    case '&':
+      html += "&amp;";
+      break;
+    case '<':
+      html += "&lt;";
+      break;
+    case '>':
+      html += "&gt;";
+      break;
+    case '"':
+      html += "&quot;";
+      break;
+    default:
+      html += c;
+    }
+    atBlockStart = false;
+  }
+}
+
+// Called before a description tag is written. A block drops the space that the
+// text before it ended with.
+void beginDescriptionTag(std::string &html, std::string_view tag, bool &atBlockStart) {
+  if (isInlineTag(tag))
+    return;
+  if (!html.empty() && html.back() == ' ')
+    html.pop_back();
+  atBlockStart = true;
+}
+
+} // namespace
+
 std::string_view AppStreamParser::findAttr(const std::vector<XmlScanner::Attribute> &attrs,
                                            std::string_view name) {
   for (const auto &a : attrs) {
@@ -177,6 +228,11 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
   }
   const bool storeLangs = keepAllLangs || !langSet.empty();
 
+  // With exactly one language, the fields of a component are in that language
+  // where a translation exists. Otherwise they are in the default language, and
+  // the translations are only in field_translations.
+  const std::string mainLang = langSet.size() == 1 ? *langSet.begin() : std::string();
+
   // ---- Parser state ----
   bool insideComponent = false;
   bool insideReleases = false;
@@ -206,6 +262,7 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
   bool descInRelease = false;
   std::string descAccum;
   descAccum.reserve(512);
+  bool descAtBlockStart = true;
   std::string descLang; // xml:lang of current <description>
 
   std::string currentElement;
@@ -238,6 +295,24 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
   std::string currentBrandingScheme;
   std::string currentTranslationType;
 
+  // Fields of the current component that are set to the mainLang translation.
+  std::unordered_set<std::string> translated;
+
+  // Stores [value] as a translation, as the value of the field, or as both.
+  const auto setTranslatable = [&](std::string &target, std::string field, const std::string &lang,
+                                   std::string value) {
+    if (lang.empty()) {
+      if (!translated.contains(field))
+        target = std::move(value);
+      return;
+    }
+    if (lang == mainLang) {
+      target = value;
+      translated.insert(field);
+    }
+    currentComponent.field_translations.push_back({std::move(field), lang, std::move(value)});
+  };
+
   if (auto r = sink.begin(); !r) {
     return std::unexpected(ParseError::SINK_ERROR);
   }
@@ -266,8 +341,14 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
 
       // ---- Description passthrough ----
       if (descriptionDepth > 0) {
+        // Some catalogs translate single elements inside a description.
+        if (auto lang = findAttr(evt.attributes, "xml:lang"sv); !lang.empty() && lang != descLang) {
+          skipDepth = 1;
+          break;
+        }
         ++descriptionDepth;
         // Accumulate this tag as HTML markup
+        beginDescriptionTag(descAccum, evt.name, descAtBlockStart);
         descAccum.push_back('<');
         descAccum.append(evt.name.data(), evt.name.size());
         // Preserve href for <a> tags
@@ -297,6 +378,7 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       if (evt.name == "component"sv) {
         insideComponent = true;
         currentComponent = Component{};
+        translated.clear();
         releaseCount = 0;
         screenshotIndex = 0;
         currentLang.clear();
@@ -349,6 +431,8 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
         descriptionDepth = 1;
         descInRelease = insideReleases;
         descAccum.clear();
+        descAtBlockStart = true;
+        scanner.setKeepWhitespace(true);
         break;
       }
 
@@ -361,6 +445,7 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       if (insideReleases) {
         if (evt.name == "release"sv) {
           currentRelease = Component::Release{};
+          translated.erase("release_description");
           currentRelease.type = Component::ReleaseType::STABLE;
           currentRelease.urgency = Component::ReleaseUrgency::MEDIUM;
           for (const auto &a : evt.attributes) {
@@ -610,8 +695,7 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       if (skipDepth > 0)
         break;
       if (descriptionDepth > 0) {
-        auto t = evt.text();
-        descAccum.append(t.data(), t.size());
+        appendDescriptionText(descAccum, evt.text(), descAtBlockStart);
         break;
       }
       if (currentElement.empty())
@@ -640,24 +724,22 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       if (descriptionDepth > 0) {
         --descriptionDepth;
         if (descriptionDepth == 0) {
+          scanner.setKeepWhitespace(false);
+          if (!descAccum.empty() && descAccum.back() == ' ')
+            descAccum.pop_back();
           // </description> — assign accumulated HTML
-          if (descLang.empty()) {
-            // Default language — store in main field
-            if (descInRelease) {
-              currentRelease.description = std::move(descAccum);
-            } else {
-              currentComponent.description = std::move(descAccum);
-            }
+          if (descInRelease) {
+            setTranslatable(currentRelease.description, "release_description", descLang,
+                            std::move(descAccum));
           } else {
-            // Translation — store in field_translations
-            std::string field = descInRelease ? "release_description" : "description";
-            currentComponent.field_translations.push_back(
-                {std::move(field), std::move(descLang), std::move(descAccum)});
+            setTranslatable(currentComponent.description, "description", descLang,
+                            std::move(descAccum));
           }
           descAccum.clear();
           descLang.clear();
         } else {
           // Close an HTML tag inside description
+          beginDescriptionTag(descAccum, evt.name, descAtBlockStart);
           descAccum.append("</");
           descAccum.append(evt.name.data(), evt.name.size());
           descAccum.push_back('>');
@@ -743,13 +825,8 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
           currentScreenshot.videos.push_back(std::move(currentVideo));
           currentVideo = {};
         } else if (tag == "caption"sv) {
-          if (currentLang.empty()) {
-            currentScreenshot.caption = std::move(textAccum);
-          } else {
-            currentComponent.field_translations.push_back(
-                {"caption:" + std::to_string(screenshotIndex), std::move(currentLang),
-                 std::move(textAccum)});
-          }
+          setTranslatable(currentScreenshot.caption, "caption:" + std::to_string(screenshotIndex),
+                          currentLang, std::move(textAccum));
         }
         if (tag == "screenshot"sv)
           ++screenshotIndex;
@@ -884,20 +961,16 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       } else if (tag == "source_pkgname"sv) {
         currentComponent.source_pkgname = std::move(textAccum);
       } else if (tag == "name"sv) {
-        if (!currentLang.empty()) {
-          std::string field = insideDeveloper ? "developer_name" : "name";
-          currentComponent.field_translations.push_back({field, currentLang, textAccum});
-        }
         if (insideDeveloper)
-          currentComponent.developer.name = std::move(textAccum);
+          setTranslatable(currentComponent.developer.name, "developer_name", currentLang,
+                          std::move(textAccum));
         else
-          currentComponent.name = std::move(textAccum);
+          setTranslatable(currentComponent.name, "name", currentLang, std::move(textAccum));
       } else if (tag == "developer_name"sv) {
         // The older form of <developer><name>, which wins if both are present.
-        if (!currentLang.empty())
-          currentComponent.field_translations.push_back({"developer_name", currentLang, textAccum});
         if (!currentLang.empty() || currentComponent.developer.name.empty())
-          currentComponent.developer.name = std::move(textAccum);
+          setTranslatable(currentComponent.developer.name, "developer_name", currentLang,
+                          std::move(textAccum));
       } else if (tag == "name_variant_suffix"sv) {
         currentComponent.name_variant_suffix = std::move(textAccum);
       } else if (tag == "project_license"sv) {
@@ -905,10 +978,7 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       } else if (tag == "metadata_license"sv) {
         currentComponent.metadata_license = std::move(textAccum);
       } else if (tag == "summary"sv) {
-        if (!currentLang.empty()) {
-          currentComponent.field_translations.push_back({"summary", currentLang, textAccum});
-        }
-        currentComponent.summary = std::move(textAccum);
+        setTranslatable(currentComponent.summary, "summary", currentLang, std::move(textAccum));
       } else if (tag == "url"sv) {
         currentComponent.setUrl(urlType, std::move(textAccum));
       } else if (tag == "project_group"sv) {

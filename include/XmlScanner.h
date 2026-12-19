@@ -78,7 +78,13 @@ public:
   /// Check if we've reached the end
   [[nodiscard]] bool atEnd() const noexcept { return pos_ >= end_; }
 
+  /// Whether text is returned with its leading and trailing whitespace, and
+  /// text that is only whitespace is returned at all. Off by default.
+  void setKeepWhitespace(bool keep) { keep_whitespace_ = keep; }
+
 private:
+  bool keep_whitespace_ = false;
+
   const char *pos_;
   const char *end_;
   const char *data_;

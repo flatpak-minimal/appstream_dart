@@ -253,7 +253,8 @@ std::expected<XmlScanner::Event, XmlScanner::Error> XmlScanner::next() {
       --end;
     }
 
-    raw = raw.substr(start, end - start);
+    if (!keep_whitespace_)
+      raw = raw.substr(start, end - start);
 
     if (raw.empty()) {
       // Pure whitespace, skip and get next event

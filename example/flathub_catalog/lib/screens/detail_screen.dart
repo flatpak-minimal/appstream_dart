@@ -435,6 +435,13 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 }
 
+/// Decodes what the parser escapes in descriptions. `&amp;` has to be last.
+String _unescape(String html) => html
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&amp;', '&');
+
 /// Renders AppStream HTML description markup as Flutter widgets.
 /// Supports: <p>, <ul>, <ol>, <li>, <em>, <code>, <a href="...">.
 class _AppStreamHtml extends StatefulWidget {
@@ -490,7 +497,7 @@ class _AppStreamHtmlState extends State<_AppStreamHtml> {
     void flushText() {
       var text = buffer.toString();
       buffer.clear();
-      text = text.replaceAll(RegExp(r'\s+'), ' ');
+      text = _unescape(text.replaceAll(RegExp(r'\s+'), ' '));
       if (text.isNotEmpty) {
         if (currentHref != null) {
           final uri = Uri.tryParse(currentHref);
@@ -611,7 +618,8 @@ class _AppStreamHtmlState extends State<_AppStreamHtml> {
           flushText();
           if (!closing) {
             final hrefMatch = RegExp(r'href\s*=\s*"([^"]*)"').firstMatch(attrs);
-            currentHref = hrefMatch?.group(1);
+            final href = hrefMatch?.group(1);
+            currentHref = href == null ? null : _unescape(href);
             spanStack.add(
               style.copyWith(
                 color: theme.colorScheme.primary,
