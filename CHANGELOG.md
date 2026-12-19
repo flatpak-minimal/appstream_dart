@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.0
 
 - **Breaking:** escape `&`, `<`, `>` and `"` in the text of descriptions, which
   are HTML. Text such as `<map>` was taken for a tag. Apps that show a
