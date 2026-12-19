@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.5
 
 - Fix upgrades building the previous version's native code. The build hook
   kept compiling the sources of the version a project was first built with,
