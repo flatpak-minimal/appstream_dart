@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.4
 
 - Fix the ID of components that replace another one. The ID inside
   `<replaces>` overwrote the component's own, so a renamed app was stored
