@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Fix the ID of components that replace another one. The ID inside
+  `<replaces>` overwrote the component's own, so a renamed app was stored
+  under its former ID and could not be found by its current one.
 - `ComponentDetail.contentRatingAttrs` has the content rating attributes of a
   component, such as `violence-cartoon` and its level.
 

@@ -187,6 +187,7 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
   bool insideContentRating = false;
   bool insideProvides = false;
   bool insideSuggests = false;
+  bool insideReplaces = false;
   bool insideBranding = false;
   bool insideRequires = false;
   bool insideRecommends = false;
@@ -485,6 +486,12 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
       // ---- <suggests> ----
       if (evt.name == "suggests"sv) {
         insideSuggests = true;
+        break;
+      }
+
+      // ---- <replaces> ----
+      if (evt.name == "replaces"sv) {
+        insideReplaces = true;
         break;
       }
 
@@ -791,6 +798,19 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
         break;
       }
 
+      // ---- Replaces ----
+      if (tag == "replaces"sv) {
+        insideReplaces = false;
+        break;
+      }
+      if (insideReplaces && tag == "id"sv) {
+        // The former ID of the component, not its own.
+        currentComponent.replaces.push_back(std::move(textAccum));
+        currentElement.clear();
+        textAccum.clear();
+        break;
+      }
+
       // ---- Branding ----
       if (tag == "branding"sv) {
         insideBranding = false;
@@ -892,9 +912,6 @@ AppStreamParser::doParse(XmlScanner &scanner, const std::string &language, Compo
         currentIcon = {};
       } else if (tag == "extends"sv) {
         currentComponent.extends.push_back(std::move(textAccum));
-      } else if (tag == "replaces"sv) {
-        // <replaces> contains <id> children, but some catalogs
-        // emit it as a leaf. Handle both.
       } else if (tag == "media_baseurl"sv) {
         currentComponent.media_baseurl = std::move(textAccum);
       } else if (tag == "architecture"sv) {
