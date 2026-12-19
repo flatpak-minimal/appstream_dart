@@ -1,3 +1,9 @@
+## Unreleased
+
+- Fix upgrades building the previous version's native code. The build hook
+  kept compiling the sources of the version a project was first built with,
+  until `flutter clean` or the `.dart_tool` directory was removed.
+
 ## 0.4.4
 
 - Fix the ID of components that replace another one. The ID inside

@@ -36,11 +36,12 @@ void main(List<String> args) async {
     final pkgRoot = input.packageRoot.toFilePath();
     final buildDir = input.outputDirectory.resolve('cmake/').toFilePath();
 
-    await Directory(buildDir).create(recursive: true);
-
     final hasNinja = await _which('ninja');
 
-    if (!File('${buildDir}CMakeCache.txt').existsSync()) {
+    if (!isConfiguredFor(buildDir, pkgRoot)) {
+      final dir = Directory(buildDir);
+      if (dir.existsSync()) await dir.delete(recursive: true);
+      await dir.create(recursive: true);
       await _run('cmake', [
         '-S',
         pkgRoot,
@@ -96,6 +97,25 @@ void main(List<String> args) async {
 
     stderr.writeln('libappstream built: ${libFile.path}');
   });
+}
+
+/// Whether the CMake build in [buildDir] was configured for [sourceDir].
+///
+/// The hook's output directory outlives an upgrade of this package, while the
+/// sources move to another directory. Building a folder that was configured
+/// for the previous version compiles the previous version again.
+bool isConfiguredFor(String buildDir, String sourceDir) {
+  const key = 'CMAKE_HOME_DIRECTORY:INTERNAL=';
+  try {
+    for (final line in File('${buildDir}CMakeCache.txt').readAsLinesSync()) {
+      if (!line.startsWith(key)) continue;
+      return Directory(line.substring(key.length)).resolveSymbolicLinksSync() ==
+          Directory(sourceDir).resolveSymbolicLinksSync();
+    }
+  } on FileSystemException {
+    // Not configured yet, or the previous version's sources are gone.
+  }
+  return false;
 }
 
 Future<void> _run(String exe, List<String> args) async {
